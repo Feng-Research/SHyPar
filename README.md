@@ -92,7 +92,7 @@ chmod +x Run_SHyPar.sh
 ./Run_SHyPar.sh dataset.hgr 4 8 0.04
 ```
 
-This runs SHyPar on `dataset.hgr` with 4 levels of coarsening, dividing into 8 partitions, allowing up to 4% imbalance.
+This runs SHyPar on `dataset.hgr` with 4 levels of coarsening, dividing into 8 partitions, allowing up to (0.04/2=) 2% imbalance.
 
 ---
 
@@ -100,9 +100,8 @@ This runs SHyPar on `dataset.hgr` with 4 levels of coarsening, dividing into 8 p
 
 ```
 SHyPar/
-├── HyperEF/             # Julia source code for coarsening & clustering 
+├── HyperEFs/             # Julia source code for coarsening & clustering 
 ├── KaHyPar/             # Modified KaHyPar variants 
-├── HyperSF/             # Julia source code for coarsening & clustering 
 ├── data/                # Datasets
 ├── results/             # Output partitions 
 ├── Run_SHyPar.sh        # Master run script

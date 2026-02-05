@@ -15,8 +15,7 @@
 # --- Configuration ---
 readonly SHYPAR_DIR="$(pwd)"
 readonly DATA_DIR="$SHYPAR_DIR/data"
-readonly HYPEREF_DIR="$SHYPAR_DIR/HyperEF"
-readonly HYPERSF_DIR="$SHYPAR_DIR/HyperSF"
+readonly HYPEREF_DIR="$SHYPAR_DIR/HyperEFs"
 readonly KAHYPAR_DIRS=(
     "$SHYPAR_DIR/KaHyPar/KaHyPar_1/kahypar/build/kahypar/application"   # 1
     "$SHYPAR_DIR/KaHyPar/KaHyPar_2/kahypar/build/kahypar/application"   # 2
@@ -53,13 +52,13 @@ echo "Created temporary working directory: $TMP_DIR"
 cd "$SHYPAR_DIR" || exit
 echo "---"
 echo "Step 1: Running Julia Pre-processing..."
-(cd "$HYPEREF_DIR" && julia Run_HyperEF.jl "$HGR_FILE_PATH" "$L_PARAM")
-(cd "$HYPERSF_DIR" && julia Run_HyperSF.jl "$HGR_FILE_PATH" "$L_PARAM")
+(cd "$HYPEREF_DIR" && julia Run_HyperEFs.jl "$HGR_FILE_PATH" "$L_PARAM")
+
 
 
 echo "  -> Moving intermediate files to '$TMP_DIR'..."
 mv -f "$DATA_DIR/${HGR_FILENAME}.ER" "$TMP_DIR/"
-mv -f "$DATA_DIR/${HGR_FILENAME}".L*.{EF,SF}.idx "$TMP_DIR/" 2>/dev/null
+mv -f "$DATA_DIR/${HGR_FILENAME}".L*.EFs.idx "$TMP_DIR/" 2>/dev/null
 
 
 readonly ER_FILE_PATH="$TMP_DIR/${HGR_FILENAME}.ER"
@@ -78,51 +77,51 @@ best_kahypar_dir=""
 best_idx_file_path=""
 best_kahypar_args=""
 
-for type in EF SF; do
-    for i in $(seq 1 "$L_PARAM"); do
-        idx_file_path="$TMP_DIR/${HGR_FILENAME}.L${i}.${type}.idx"
 
-        if [ ! -f "$idx_file_path" ]; then
-            echo "Warning: Index file '$idx_file_path' not found. Skipping."
-            continue
+for i in $(seq 1 "$L_PARAM"); do
+    idx_file_path="$TMP_DIR/${HGR_FILENAME}.L${i}.EFs.idx"
+
+    if [ ! -f "$idx_file_path" ]; then
+        echo "Warning: Index file '$idx_file_path' not found. Skipping."
+        continue
+    fi
+    # echo "  -> Processing index file: $(basename "$idx_file_path")"
+    pids=()
+    for j in "${!KAHYPAR_DIRS[@]}"; do
+        kahypar_app_dir="${KAHYPAR_DIRS[$j]}"
+        log_file="$TMP_DIR/kahypar_run_j${j}_i${i}_EFs.log"
+        base_args="-h $HGR_FILE_PATH -k $K_PARTITIONS -e $EPSILON_IMBALANCE -o km1 -m direct -p ../../../config/km1_kKaHyPar_sea20.ini"
+        if [[ "$j" -eq 2 || "$j" -eq 5 || "$j" -eq 8 ]]; then
+            current_args="$ER_FILE_PATH $idx_file_path $base_args --c-rating-use-communities 0"
+        else
+            current_args="$ER_FILE_PATH $idx_file_path $base_args"
         fi
-        # echo "  -> Processing index file: $(basename "$idx_file_path")"
-        pids=()
-        for j in "${!KAHYPAR_DIRS[@]}"; do
-            kahypar_app_dir="${KAHYPAR_DIRS[$j]}"
-            log_file="$TMP_DIR/kahypar_run_j${j}_i${i}_${type}.log"
-            base_args="-h $HGR_FILE_PATH -k $K_PARTITIONS -e $EPSILON_IMBALANCE -o km1 -m direct -p ../../../config/km1_kKaHyPar_sea20.ini"
-            if [[ "$j" -eq 2 || "$j" -eq 5 || "$j" -eq 8 ]]; then
-                current_args="$ER_FILE_PATH $idx_file_path $base_args --c-rating-use-communities 0"
-            else
-                current_args="$ER_FILE_PATH $idx_file_path $base_args"
-            fi
-            (cd "$kahypar_app_dir" && ./KaHyPar $current_args > "$log_file" 2>&1) &
-            pids+=($!)
-        done
-        for pid in "${pids[@]}"; do
-            wait "$pid"
-        done
-        for j in "${!KAHYPAR_DIRS[@]}"; do
-            log_file="$TMP_DIR/kahypar_run_j${j}_i${i}_${type}.log"
-            result_line=$(grep "Hyperedge Cut" "$log_file")
-            if [ -n "$result_line" ]; then
-                current_cut=$(echo "$result_line" | awk '{print $5}')
-                if [[ "$current_cut" =~ ^[0-9]+$ ]] && [ "$current_cut" -lt "$min_cut" ]; then
-                    min_cut=$current_cut
-                    best_kahypar_dir="${KAHYPAR_DIRS[$j]}"
-                    best_idx_file_path=$idx_file_path
-                    if [[ "$j" -eq 2 || "$j" -eq 5 || "$j" -eq 8 ]]; then
-                         best_kahypar_args="$ER_FILE_PATH $idx_file_path $base_args --c-rating-use-communities 0"
-                    else
-                         best_kahypar_args="$ER_FILE_PATH $idx_file_path $base_args"
-                    fi
-                    echo "      New best cut found: $min_cut ($(basename "$idx_file_path"))"
+        (cd "$kahypar_app_dir" && ./KaHyPar $current_args > "$log_file" 2>&1) &
+        pids+=($!)
+    done
+    for pid in "${pids[@]}"; do
+        wait "$pid"
+    done
+    for j in "${!KAHYPAR_DIRS[@]}"; do
+        log_file="$TMP_DIR/kahypar_run_j${j}_i${i}_EFs.log"
+        result_line=$(grep "Hyperedge Cut" "$log_file")
+        if [ -n "$result_line" ]; then
+            current_cut=$(echo "$result_line" | awk '{print $5}')
+            if [[ "$current_cut" =~ ^[0-9]+$ ]] && [ "$current_cut" -lt "$min_cut" ]; then
+                min_cut=$current_cut
+                best_kahypar_dir="${KAHYPAR_DIRS[$j]}"
+                best_idx_file_path=$idx_file_path
+                if [[ "$j" -eq 2 || "$j" -eq 5 || "$j" -eq 8 ]]; then
+                     best_kahypar_args="$ER_FILE_PATH $idx_file_path $base_args --c-rating-use-communities 0"
+                else
+                     best_kahypar_args="$ER_FILE_PATH $idx_file_path $base_args"
                 fi
+                echo "      New best cut found: $min_cut ($(basename "$idx_file_path"))"
             fi
-        done
+        fi
     done
 done
+
 echo "KaHyPar evaluation complete."
 
 # ---
